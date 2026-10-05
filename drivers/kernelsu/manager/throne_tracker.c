@@ -281,14 +281,16 @@ static void throne_tracker_fn(bool prune_only)
 		if (!uid || !package) {
 			kfree(data);
 			pr_err("update_uid: package or uid is NULL!\n");
-			break;
+			line_start = pos;
+			continue;
 		}
 
 		u32 res;
 		if (kstrtou32(uid, 10, &res)) {
 			kfree(data);
 			pr_err("update_uid: uid parse err\n");
-			break;
+			line_start = pos;
+			continue;
 		}
 		data->uid = res;
 		strscpy(data->package, package, sizeof(data->package));

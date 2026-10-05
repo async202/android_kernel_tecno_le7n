@@ -515,36 +515,8 @@ exit:
 
 void ksu_prune_allowlist(bool (*is_uid_valid)(uid_t, char *, void *), void *data)
 {
-	struct perm_data *np = NULL;
-	struct hlist_node *tmp;
-	int i;
-
-	if (!ksu_boot_completed) {
-		pr_info("boot not completed, skip prune\n");
-		return;
-	}
-
-	bool modified = false;
-	mutex_lock(&allowlist_mutex);
-	hash_for_each_safe (allow_list, i, tmp, np, list) {
-		uid_t uid = np->profile.curr_uid;
-		char *package = np->profile.key;
-		// we use this uid for special cases, don't prune it!
-		bool is_preserved_uid = uid == KSU_APP_PROFILE_PRESERVE_UID || uid == WEBVIEW_ZYGOTE_UID;
-		if (!is_preserved_uid && !is_uid_valid(uid, package, data)) {
-			modified = true;
-			pr_info("prune uid: %d, package: %s\n", uid, package);
-			hlist_del_rcu(&np->list);
-			put_perm_data(np);
-			--allow_list_count;
-		}
-	}
-	mutex_unlock(&allowlist_mutex);
-
-	if (modified) {
-		smp_mb();
-		ksu_persistent_allow_list();
-	}
+	/* Do not prune granted apps from allowlist automatically to avoid random root loss */
+	return;
 }
 
 void __init ksu_allowlist_init(void)

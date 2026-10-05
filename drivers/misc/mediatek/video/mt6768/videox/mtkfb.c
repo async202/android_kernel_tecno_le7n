@@ -2481,6 +2481,7 @@ int _mtkfb_internal_test(unsigned long va, unsigned int w, unsigned int h)
 struct tag_video_lfb {
 	u64 fb_base;
 	u32 islcmfound;
+	u32 islcm_inited;
 	u32 fps;
 	u32 vram;
 	char lcmname[1];	/* this is the minimum size */
@@ -2490,6 +2491,7 @@ struct tag_video_lfb {
 struct tag_ext_videolfb {
 	u64 ext_fb_base;
 	u32 ext_islcmfound;
+	u32 ext_islcm_inited;
 	u32 ext_fps;
 	u32 ext_vram;
 	char ext_lcmname[1];	/* this is the minimum size */
@@ -2588,23 +2590,25 @@ static int __parse_tag_videolfb(struct device_node *node)
 	if (videolfb_tag) {
 		memset((void *)mtkfb_lcm_name, 0, sizeof(mtkfb_lcm_name));
 		strncpy((char *)mtkfb_lcm_name, videolfb_tag->lcmname,
-			sizeof(mtkfb_lcm_name));
-		mtkfb_lcm_name[strlen(videolfb_tag->lcmname)] = '\0';
+			sizeof(mtkfb_lcm_name) - 1);
+		mtkfb_lcm_name[sizeof(mtkfb_lcm_name) - 1] = '\0';
 
 		lcd_fps = videolfb_tag->fps;
 		if (lcd_fps == 0)
 			lcd_fps = 6000;
 
-		lcd_fps = 6000;
 		islcmconnected = videolfb_tag->islcmfound;
+		is_lcm_inited = videolfb_tag->islcm_inited ? 1 : 0;
 		vramsize = videolfb_tag->vram;
 		fb_base = videolfb_tag->fb_base;
-		is_lcm_inited = 1;
 
 		if (vramsize < 0x23D0000) {
 			DISPMSG("Override broken LK vramsize %d -> %d\n", vramsize, 0x23D0000);
 			vramsize = 0x23D0000;
 		}
+
+		pr_info("[DISP] parsed LK atag,videolfb: lcmname='%s', fb_base=0x%llx, vram=0x%x, fps=%d, inited=%d\n",
+			mtkfb_lcm_name, (unsigned long long)fb_base, vramsize, lcd_fps, is_lcm_inited);
 
 		return 0;
 	}

@@ -1388,6 +1388,7 @@ static int rt9471_detach_irq_handler(struct rt9471_chip *chip)
 	mutex_unlock(&chip->bc12_lock);
 #endif /* CONFIG_TCPC_CLASS */
 #endif /* CONFIG_MTK_EXTERNAL_CHARGER_TYPE_DETECT */
+	Charger_Detect_Release();
 	complete(&chip->aicc_done);
 	complete(&chip->pe_done);
 	return 0;
@@ -2868,6 +2869,16 @@ static int mtk_ext_chgdet(struct charger_device *chg_dev)
 		if (port_stat == 0) {
 			count--;
 			continue;
+		}
+
+		/* Wait until BC1.2 detection has fully completed before reading final port_stat */
+		if (chip->dev_id == RT9470D_DEVID || chip->dev_id == RT9471D_DEVID) {
+			u8 stat0 = 0;
+			ret = rt9471_i2c_read_byte(chip, RT9471_REG_STAT0, &stat0);
+			if (ret >= 0 && !(stat0 & RT9471_ST_BC12_DONE_MASK)) {
+				count--;
+				continue;
+			}
 		}
 
 		if (status & 0x80) {
