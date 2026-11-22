@@ -611,6 +611,21 @@ struct JPEG_ENC_DRV_IN {
 };
 
 
+/* Tecno v155 HAL appends ION FDs and the allocated source height. */
+#if defined(CONFIG_MACH_MT6768) && defined(CONFIG_MTK_ION) && !defined(CONFIG_MTK_SEC_JPEG_SUPPORT)
+#define JPEG_ENC_V155_ABI
+struct JPEG_ENC_DRV_IN_V155 {
+	struct JPEG_ENC_DRV_IN legacy;
+	int srcBufferFd;
+	int srcChromaFd;
+	int dstBufferFd;
+	unsigned int srcBufferHeight;
+};
+#define JPEG_ENC_IOCTL_CONFIG_V155 \
+	_IOW(JPEG_IOCTL_MAGIC, 12, struct JPEG_ENC_DRV_IN_V155)
+#endif
+
+
 struct JPEG_ENC_DRV_OUT {
 	long timeout;
 	unsigned int *fileSize;

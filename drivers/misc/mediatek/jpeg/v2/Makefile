@@ -107,3 +107,8 @@ endif
 jpeg_driver-objs := jpeg_drv_enc.o jpeg_drv_dec.o jpeg_drv.o
 
 # EOF
+
+ifeq ($(CONFIG_MTK_ION),y)
+ccflags-y += -I$(srctree)/drivers/staging/android/ion
+ccflags-y += -I$(srctree)/drivers/staging/android/ion/mtk
+endif
