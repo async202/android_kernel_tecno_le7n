@@ -116,6 +116,10 @@
 
 #include "jpeg_drv.h"
 #include "jpeg_drv_common.h"
+#ifdef JPEG_ENC_V155_ABI
+#include "ion.h"
+#include "ion_drv.h"
+#endif
 
 #ifdef MTK_JPEG_CMDQ_SUPPORT
 #include "jpeg_cmdq.h"
@@ -1255,6 +1259,109 @@ static int jpeg_dec_ioctl(unsigned int cmd, unsigned long arg,
 #endif /* JPEG_DEC_DRIVER */
 
 #ifdef JPEG_ENC_DRIVER
+#ifdef JPEG_ENC_V155_ABI
+/* Match stock v155: configure ION for module 0, then resolve its device address. */
+static int jpeg_enc_import_fd(struct ion_client *client, int fd,
+			      unsigned int *address, size_t *length)
+{
+	struct ion_handle *handle;
+	struct ion_mm_data mm = { .mm_cmd = ION_MM_CONFIG_BUFFER };
+	ion_phys_addr_t mva = 0;
+	int ret;
+
+	if (fd < 0)
+		return -EINVAL;
+	handle = ion_import_dma_buf_fd(client, fd);
+	if (IS_ERR(handle))
+		return PTR_ERR(handle);
+	mm.config_buffer_param.kernel_handle = handle;
+	ret = ion_kernel_ioctl(client, ION_CMD_MULTIMEDIA, (unsigned long)&mm);
+	if (ret < 0)
+		goto out;
+	*length = 0;
+	ret = ion_phys(client, handle, &mva, length);
+	if (!ret && (!*length || mva > U32_MAX))
+		ret = -EINVAL;
+	if (!ret)
+		*address = (unsigned int)mva;
+out:
+	ion_free(client, handle);
+	return ret;
+}
+
+static int jpeg_enc_config_v155(struct JPEG_ENC_DRV_IN *cfg,
+				unsigned long arg)
+{
+	struct JPEG_ENC_DRV_IN_V155 in;
+	struct ion_client *client;
+	size_t source_len, chroma_len, destination_len;
+	u64 chroma_offset, destination_end;
+	unsigned int destination;
+	int ret;
+
+	BUILD_BUG_ON(sizeof(struct JPEG_ENC_DRV_IN) != 64);
+	BUILD_BUG_ON(sizeof(struct JPEG_ENC_DRV_IN_V155) != 80);
+	if (copy_from_user(&in, (void __user *)arg, sizeof(in)))
+		return -EFAULT;
+	*cfg = in.legacy;
+	if (cfg->encFormat > 3 || !cfg->encWidth || !cfg->encHeight ||
+	    !cfg->memStride || cfg->dstBufferSize < 624)
+		return -EINVAL;
+	if (!g_ion_device)
+		return -ENODEV;
+	client = ion_client_create(g_ion_device, "jpeg-v155");
+	if (IS_ERR_OR_NULL(client))
+		return client ? PTR_ERR(client) : -ENOMEM;
+
+	ret = jpeg_enc_import_fd(client, in.srcBufferFd,
+				&cfg->srcBufferAddr, &source_len);
+	if (ret)
+		goto out;
+	if (cfg->encFormat >= 2) {
+		if (in.srcBufferFd == in.srcChromaFd) {
+			chroma_offset = (u64)in.srcBufferHeight * cfg->memStride;
+			if (!chroma_offset || chroma_offset >= source_len ||
+			    cfg->srcBufferAddr + chroma_offset > U32_MAX) {
+				ret = -EINVAL;
+				goto out;
+			}
+			cfg->srcChromaAddr = cfg->srcBufferAddr + chroma_offset;
+		} else {
+			ret = jpeg_enc_import_fd(client, in.srcChromaFd,
+					&cfg->srcChromaAddr, &chroma_len);
+			if (ret)
+				goto out;
+		}
+	} else {
+		cfg->srcChromaAddr = 0;
+	}
+	ret = jpeg_enc_import_fd(client, in.dstBufferFd,
+				&destination, &destination_len);
+	if (ret)
+		goto out;
+	if (cfg->dstBufAddrOffset >= destination_len ||
+	    destination_len - cfg->dstBufAddrOffset < 624) {
+		ret = -EINVAL;
+		goto out;
+	}
+	cfg->dstBufferSize = min_t(size_t, cfg->dstBufferSize,
+				destination_len - cfg->dstBufAddrOffset);
+	destination_end = (u64)destination + cfg->dstBufAddrOffset + cfg->dstBufferSize;
+	if (destination_end > U32_MAX) {
+		ret = -EINVAL;
+		goto out;
+	}
+	/* Stock applies this offset to the ION base, not the offset register. */
+	cfg->dstBufferAddr = destination + cfg->dstBufAddrOffset;
+	cfg->dstBufAddrOffset = 0;
+out:
+	ion_client_destroy(client);
+	if (ret)
+		pr_err_ratelimited("jpeg: v155 ION configuration failed: %d\n", ret);
+	return ret;
+}
+#endif
+
 static int jpeg_enc_ioctl(unsigned int cmd, unsigned long arg,
 					 struct file *file)
 {
@@ -1328,6 +1435,9 @@ static int jpeg_enc_ioctl(unsigned int cmd, unsigned long arg,
 		break;
 
 		/* configure the register */
+#ifdef JPEG_ENC_V155_ABI
+	case JPEG_ENC_IOCTL_CONFIG_V155:
+#endif
 	case JPEG_ENC_IOCTL_CONFIG:
 		if (*pStatus != JPEG_ENC_PROCESS) {
 			JPEG_WRN("This process can not access encoder");
@@ -1341,6 +1451,13 @@ static int jpeg_enc_ioctl(unsigned int cmd, unsigned long arg,
 		}
 
 		/* copy input parameters */
+#ifdef JPEG_ENC_V155_ABI
+		if (cmd == JPEG_ENC_IOCTL_CONFIG_V155) {
+			retValue = jpeg_enc_config_v155(&cfgEnc, arg);
+			if (retValue)
+				return retValue;
+		} else
+#endif
 		if (copy_from_user(&cfgEnc, (void *)arg,
 				 sizeof(struct JPEG_ENC_DRV_IN))) {
 			JPEG_MSG("[JPGDRV]Encoder : Copy from user error\n");
@@ -1995,6 +2112,9 @@ static long compat_jpeg_ioctl(
 	case JPEG_DEC_IOCTL_CONFIG:
 	case JPEG_DEC_IOCTL_RESUME:
 	case JPEG_DEC_IOCTL_FLUSH_CMDQ:
+#ifdef JPEG_ENC_V155_ABI
+	case JPEG_ENC_IOCTL_CONFIG_V155:
+#endif
 	case JPEG_ENC_IOCTL_CONFIG:
 		return filp->f_op->unlocked_ioctl(
 			filp, cmd,
@@ -2089,6 +2209,9 @@ static long jpeg_unlocked_ioctl(
 #endif
 #ifdef JPEG_ENC_DRIVER
 	case JPEG_ENC_IOCTL_INIT:
+#ifdef JPEG_ENC_V155_ABI
+	case JPEG_ENC_IOCTL_CONFIG_V155:
+#endif
 	case JPEG_ENC_IOCTL_CONFIG:
 	case JPEG_ENC_IOCTL_WAIT:
 	case JPEG_ENC_IOCTL_DEINIT:
@@ -2510,6 +2633,9 @@ static int jpeg_probe(struct platform_device *pdev)
 		 jpeg_drv_enc_isr, IRQF_TRIGGER_LOW,
 		 "jpeg_enc_driver", NULL))
 		JPEG_ERR("JPEG ENC Driver request irq failed\n");
+	else
+		/* Power-on enables it; keep the initial state balanced. */
+		disable_irq(gJpegqDev.encIrqId);
     #endif
 	#ifdef JPEG_DEC_DRIVER
 		enable_irq(gJpegqDev.decIrqId);
