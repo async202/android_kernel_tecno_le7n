@@ -1,0 +1,20 @@
+Repository: https://github.com/MrShockWAVEog/KernelSU
+Branch: shockwave
+Commit: eef14c034c9e1d1998b47c62b0c286b4e6d9feea
+KernelSU version: v3.4.2 (33555)
+Imported directory: kernel/
+
+Local changes retained from le7n commit 0d6f00e3ce68:
+- manager/throne_tracker.c: skip malformed package records and continue parsing.
+- policy/allowlist.c: preserve the existing policy disabling automatic pruning.
+
+Integration configuration in arch/arm64/configs/le7n_defconfig:
+- Keep syscall-table and LSM hooks, including 32-bit compatibility hooks.
+- Disable KSU_SUSFS_PRIORITY_UID_FILTER: this kernel's existing SUSFS does not
+  implement CMD_SUSFS_SET_PRIORITY_UID_FILTER or susfs_set_priority_uid_filter.
+- Remove the obsolete KSU_EXTRAS and KSU_FEATURE_SULOG config assignments.
+
+The complete kernel/ import includes the updated xxKSU-side SUSFS integration
+from the pinned commit ("Implemented SUSFS 2.3.0 [De-Inlined]"). This upstream
+repository does not contain fs/susfs.c or include/linux/susfs*.h. Those existing
+core files in the le7n kernel are retained, as are hardware drivers and DTS.

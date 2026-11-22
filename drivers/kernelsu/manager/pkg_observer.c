@@ -37,22 +37,28 @@ static noinline void ksu_grab_data_system_inode()
 	path_put(&path);
 }
 
-static void ksu_rename_observer_slow(struct dentry *old_dentry, struct dentry *new_dentry)
+static noinline void ksu_rename_observer_slow(struct dentry *old_dentry, struct dentry *new_dentry)
 {
 	system_dir_inode_ptr = nullptr; // reset cached inode
 
-	char path[128] = { 0 };
+	char path[128];
 	char *buf = dentry_path_raw(new_dentry, path, sizeof(path) - 1);
 	if (IS_ERR(buf)) {
 		pr_err("dentry_path_raw failed.\n");
 		return;
 	}
 
-	if (!strstr(buf, "/system/packages.list"))
+	if (!strnstr(buf, "/system/packages.list", 128))
 		return;
 
 	pr_info("renameat: %s -> %s, new path: %s\n", old_dentry->d_iname, new_dentry->d_iname, buf);
 	track_throne(false);
+#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+	susfs_parse_priority_app_strings();
+#endif // #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+#if defined(CONFIG_KSU_SUSFS_SUS_PATH) && defined(CMD_SUSFS_SET_SUS_PATH_UID_FILTER)
+	susfs_parse_sus_path_app_strings();
+#endif // #if defined(CONFIG_KSU_SUSFS_SUS_PATH) && defined(CMD_SUSFS_SET_SUS_PATH_UID_FILTER)
 	return;
 }
 
@@ -102,6 +108,12 @@ static inline void ksu_rename_observer(struct dentry *old_dentry, struct dentry 
 
 	pr_info("renameat: %s -> %s, /data/system d_inode: 0x%lx \n", old_dentry->d_iname, new_dentry->d_iname, system_dir_inode_ptr);
 	track_throne(false);
+#ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+	susfs_parse_priority_app_strings();
+#endif // #ifdef CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER
+#if defined(CONFIG_KSU_SUSFS_SUS_PATH) && defined(CMD_SUSFS_SET_SUS_PATH_UID_FILTER)
+	susfs_parse_sus_path_app_strings();
+#endif // #if defined(CONFIG_KSU_SUSFS_SUS_PATH) && defined(CMD_SUSFS_SET_SUS_PATH_UID_FILTER)
 	return;
 
 slow_path:

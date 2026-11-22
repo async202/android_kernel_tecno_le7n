@@ -209,7 +209,7 @@ static noinline void ksu_add_shit_to_list(u32 cmd, const char *args[])
 	return;
 }
 
-static bool ksu_should_destroy_context(char *str)
+static bool ksu_should_destroy_context(char *str, size_t limit)
 {
 	if (!str)
 		return false;
@@ -223,16 +223,15 @@ static bool ksu_should_destroy_context(char *str)
 	while (type_buf->len > offset) {
 		const char *current_entry = type_buf->data + offset;
 
-		if (strstr(str, current_entry))
+		if (strnstr(str, current_entry, limit))
 			return true;
 
 		offset = offset + strlen(current_entry) + 1;
 	}
 } // scope--
 
-check_rule:;
-	// double strstr
-	char *str2 = strchr(str, ' ');
+check_rule:; // double strstr
+	const char *str2 = strnchr(str, limit, ' ');
 	if (!str2)
 		return false;
 
@@ -249,13 +248,19 @@ check_rule:;
 		const char *tgt_rule = src_rule + src_sz;
 		size_t tgt_sz = strlen(tgt_rule) + 1;
 
-		if (strstr(str, src_rule) && strstr(str2, tgt_rule))
+		if (strnstr(str, src_rule, str2 - str) && strnstr(str2, tgt_rule, limit - (str2 - str)))
 			return true;
 
 		offset = offset + src_sz + tgt_sz;
 	}
 } // scope--
 	return false;
+}
+
+static noinline void do_useless_alloc(void)
+{
+	volatile void *dummy __offstack(4096);
+	memset_explicit(dummy, 0x67, 4096);
 }
 
 #endif

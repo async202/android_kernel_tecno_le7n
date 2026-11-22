@@ -19,19 +19,8 @@
 
 static int ksu_prepare_new_blacklist(uintptr_t blacklist_pptr)
 {
-	static_assert(sizeof(MODULES_TO_BLOCK) != 0);
-	char *hardcoded = MODULES_TO_BLOCK;
-
-	// + 2 for , and \0
-	char *memory __zoffstack(strlen(hardcoded) + strlen(ksu_block_modules) + 2);
-	memcpy(memory, hardcoded, strlen(hardcoded));
-
-	if (!!ksu_block_modules[0]) {
-		memory[strlen(hardcoded)] = ',';
-		memcpy(memory + strlen(hardcoded) + 1, ksu_block_modules, strlen(ksu_block_modules));
-	}
-
-	const char *modules = memory;
+	static_assert(sizeof(MODULES_TO_BLOCK) > 0);
+	const char *modules = MODULES_TO_BLOCK;
 	size_t old_len;
 	if (!*(char **)blacklist_pptr)
 		old_len = 0;
@@ -56,7 +45,7 @@ write_fresh:
 	memcpy(new_blacklist, modules, strlen(modules));
 
 write_to_slot:
-	ksu_write_to_readonly_slot((uintptr_t)blacklist_pptr, (uintptr_t)new_blacklist);
+	patch_ro_slot((uintptr_t)blacklist_pptr, (uintptr_t)new_blacklist);
 
 	return 0;
 }
@@ -120,8 +109,8 @@ cleanup:
 
 static inline void ksu_hook_syscall_init_module(void)
 {
-	read_and_replace_syscall((void *)&aarch64_init_module, __AARCH64_init_module, (void *)hook_aarch64_init_module_ret, (void *)sys_call_table);
-	read_and_replace_syscall((void *)&aarch64_finit_module, __AARCH64_finit_module, (void *)hook_aarch64_finit_module_ret, (void *)sys_call_table);
+	replace_syscall((void *)&aarch64_init_module, __AARCH64_init_module, (void *)hook_aarch64_init_module_ret, (void *)sys_call_table);
+	replace_syscall((void *)&aarch64_finit_module, __AARCH64_finit_module, (void *)hook_aarch64_finit_module_ret, (void *)sys_call_table);
 
 	kthread_run(ksu_unhook_syscall_init_module, NULL, "kthread");
 }
@@ -139,6 +128,7 @@ static noinline void ksu_extend_module_blacklist()
 		pr_info("module_blackist: operation failed! ret: %d \n", ret);
 
 	ksu_hook_syscall_init_module();
+
 	return;
 }
 
