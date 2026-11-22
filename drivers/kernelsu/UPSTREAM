@@ -18,3 +18,15 @@ The complete kernel/ import includes the updated xxKSU-side SUSFS integration
 from the pinned commit ("Implemented SUSFS 2.3.0 [De-Inlined]"). This upstream
 repository does not contain fs/susfs.c or include/linux/susfs*.h. Those existing
 core files in the le7n kernel are retained, as are hardware drivers and DTS.
+
+Additional manager discovery compatibility fixes:
+- Default KSU_PACKAGE_NAME to me.weishu.kernelsu when it is not supplied.
+- Prefer KSU_PACKAGE_NAME, then discover renamed managers by trusted signature.
+- Crown only the UID belonging to the APK whose signature was checked.
+- Continue searching after untrusted APKs and cache only a verified manager path.
+- Reuse the cache only while the package, UID and APK path still exist.
+
+This device has multiple renamed managers installed. The manager-fix image uses
+KSU_PACKAGE_NAME=kqvdie.zeykvw.hpbcyd as an explicit build preference; it does not
+bypass or change the accepted signing certificates. Reproduce its build with:
+  KSU_PACKAGE_NAME=kqvdie.zeykvw.hpbcyd bash /home/user/buildtools/build.sh
