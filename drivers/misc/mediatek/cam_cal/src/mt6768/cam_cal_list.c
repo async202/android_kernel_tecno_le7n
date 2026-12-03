@@ -44,6 +44,7 @@ extern unsigned int ov8856_qtech_front_read_otp_info(struct i2c_client *client, 
 
 struct stCAM_CAL_LIST_STRUCT g_camCalList[] = {
 	/*Below is commom sensor */
+	{S5KGM1ST_SENSOR_ID, 0xA0, Common_read_region},
 #ifdef CONFIG_TARGET_PRODUCT_LANCELOTCOMMON
 	{OV13B10_OFILM_SENSOR_ID, 0xA2, Common_read_region},
 	{OV13B10_QTECH_SENSOR_ID, 0xA2, Common_read_region},
